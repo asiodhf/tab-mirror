@@ -9,7 +9,7 @@ Chrome's built-in sync only lists your other device's tabs under *History → Ta
 - **No server, no account.** Data syncs through the Google account you're already signed into in Chrome (`chrome.storage.sync`). Nothing is sent anywhere else.
 - **Undo-friendly.** Tabs closed by a sync go to Chrome's normal *Recently closed* list, so **Ctrl/Cmd+Shift+T** brings them back. The popup also keeps a list of them.
 - **Safe by default.** If a sync wants to close more than 10 tabs at once, it waits for you to confirm.
-- **Light.** New tabs from another computer open *unloaded* and only load when you click them.
+- **Light.** A few new tabs from another computer load right away, so they're ready when you click them. A big sync (more than 5 tabs) opens them *unloaded*, a few at a time, so Chrome doesn't slow down; those load when you click them.
 
 ## Install
 
