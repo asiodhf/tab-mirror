@@ -1,0 +1,22 @@
+{
+  "name": "tab-mirror",
+  "version": "0.1.0",
+  "description": "Keep the same Chrome windows, tabs and tab groups open on all your computers.",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "dev": "wxt",
+    "build": "wxt build",
+    "zip": "wxt zip",
+    "typecheck": "wxt prepare && tsc --noEmit",
+    "test": "vitest run",
+    "postinstall": "wxt prepare"
+  },
+  "devDependencies": {
+    "@types/chrome": "^0.3.7",
+    "typescript": "~5.9.0",
+    "vitest": "^5.0.5",
+    "wxt": "^0.21.5"
+  }
+}

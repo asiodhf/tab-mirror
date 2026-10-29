@@ -1,0 +1,10 @@
+{
+  "extends": "./.wxt/tsconfig.json",
+  "compilerOptions": {
+    "strict": true,
+    "noUncheckedIndexedAccess": false,
+    "noEmit": true,
+    "types": ["chrome"]
+  },
+  "include": ["src", "test", "wxt.config.ts", ".wxt/wxt.d.ts"]
+}
