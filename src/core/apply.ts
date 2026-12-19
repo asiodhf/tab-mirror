@@ -179,6 +179,13 @@ async function syncGroups(ctx: ApplyContext): Promise<void> {
   const current = new Map((await api.getGroups()).map((g) => [g.id, g]));
   const windows = await api.getWindows();
   const groupOfTab = new Map(windows.flatMap((w) => w.tabs.map((t) => [t.id, t.groupId] as const)));
+  // Chrome groups that no wanted group uses; they can be taken over instead
+  // of creating a new group, since Chrome saves every group it creates.
+  const claimed = new Set(
+    Object.entries(local.chrome.g)
+      .filter(([uid]) => desired.g[uid])
+      .map(([, id]) => id),
+  );
 
   for (const [gid, g] of Object.entries(desired.g)) {
     const windowId = local.chrome.w[g.w];
@@ -188,6 +195,17 @@ async function syncGroups(ctx: ApplyContext): Promise<void> {
     if (!members.length) continue;
 
     let chromeId = local.chrome.g[gid];
+    if (chromeId === undefined || !current.has(chromeId)) {
+      const spare = [...current.values()].find(
+        (c) => c.windowId === windowId && c.title === g.ti && c.color === g.c && !claimed.has(c.id),
+      );
+      if (spare) {
+        chromeId = spare.id;
+        claimed.add(chromeId);
+        local.chrome.g[gid] = chromeId;
+        ids.g[chromeId] = gid;
+      }
+    }
     const existing = chromeId !== undefined ? current.get(chromeId) : undefined;
     if (existing && existing.windowId === windowId) {
       const missing = members.filter((id) => groupOfTab.get(id) !== chromeId);

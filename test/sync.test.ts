@@ -222,6 +222,31 @@ describe('groups and pinned tabs', () => {
     expect(b.browser.layout()).toEqual(a.browser.layout());
   });
 
+  it('reuses an open group with the same name instead of making a new one', async () => {
+    const w = world();
+    const a = w.device('A');
+    const b = w.device('B');
+    const win = a.browser.newWindow('https://a.com/', 'https://b.com/', 'https://c.com/');
+    b.browser.newWindow('chrome://newtab/');
+    const ids = a.browser.windows.get(win)!.order;
+    const first = await a.browser.groupTabs([ids[1], ids[2]], { windowId: win });
+    await a.browser.updateGroup(first, { title: 'CS373', color: 'blue', collapsed: false });
+    await w.link(a, b);
+    const before = [...b.browser.groups.keys()];
+    expect(before).toHaveLength(1);
+
+    // The same group gets a new identity on A, as when Chrome restarts and
+    // the group can't be matched up again. Chrome saves every group it
+    // creates, so a new group on B would show up as an extra saved group.
+    await a.browser.ungroupTabs([ids[1], ids[2]]);
+    const second = await a.browser.groupTabs([ids[1], ids[2]], { windowId: win });
+    await a.browser.updateGroup(second, { title: 'CS373', color: 'blue', collapsed: false });
+    await w.settle(a, b);
+
+    expect(b.browser.layout()).toEqual(a.browser.layout());
+    expect([...b.browser.groups.keys()]).toEqual(before);
+  });
+
   it('syncs pinned tabs, and keeps them local when pinned sync is off', async () => {
     const w = world();
     const a = w.device('A');
