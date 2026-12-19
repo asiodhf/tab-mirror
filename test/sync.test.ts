@@ -76,7 +76,7 @@ describe('mirroring', () => {
     expect(win.browser.layout()[0]).toContain('https://d.com/');
   });
 
-  it('opens synced tabs unloaded', async () => {
+  it('loads a few synced tabs right away', async () => {
     const w = world();
     const a = w.device('A');
     const b = w.device('B');
@@ -85,7 +85,31 @@ describe('mirroring', () => {
     await w.link(a, b);
     const background = [...b.browser.tabs.values()].filter((t) => !t.active && t.url !== 'chrome://newtab/');
     expect(background.length).toBeGreaterThan(0);
-    expect(background.every((t) => t.discarded)).toBe(true);
+    expect(background.some((t) => t.discarded)).toBe(false);
+  });
+
+  it('opens a big sync unloaded, loading only a few pages at a time', async () => {
+    const w = world();
+    const a = w.device('A');
+    const b = w.device('B');
+    a.browser.newWindow(...Array.from({ length: 20 }, (_, i) => `https://site.com/${i}`));
+    b.browser.newWindow('chrome://newtab/');
+
+    // Count background pages loading at the moment each new tab opens.
+    const loading = () =>
+      [...b.browser.tabs.values()].filter((t) => !t.active && !t.discarded && t.url !== 'chrome://newtab/').length;
+    let peak = 0;
+    const createTab = b.browser.createTab.bind(b.browser);
+    vi.spyOn(b.browser, 'createTab').mockImplementation(async (opts) => {
+      const id = await createTab(opts);
+      peak = Math.max(peak, loading());
+      return id;
+    });
+
+    await w.link(a, b);
+    expect(b.browser.layout()).toEqual(a.browser.layout());
+    expect(peak).toBeLessThanOrEqual(5);
+    expect(loading()).toBe(0);
   });
 
   it('mirrors multiple windows one to one', async () => {

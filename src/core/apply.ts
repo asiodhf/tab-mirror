@@ -28,6 +28,8 @@ export interface ApplyContext {
 
 const URL_LOOP_WINDOW = 10 * 60_000;
 const URL_LOOP_LIMIT = 4;
+/** Most background pages a sync loads at once; bigger syncs open unloaded. */
+const LOAD_LIMIT = 5;
 
 /** Make the browser match `desired`. Returns the tabs it closed. */
 export async function applyDesired(ctx: ApplyContext): Promise<TrashItem[]> {
@@ -55,14 +57,20 @@ export async function applyDesired(ctx: ApplyContext): Promise<TrashItem[]> {
     if (t.p) await api.updateTab(made.tabId, { pinned: true });
   }
 
-  // 2. Open new tabs; move, navigate and (un)pin existing ones.
+  // 2. Open new tabs; move, navigate and (un)pin existing ones. A few new
+  // tabs just load, so they're ready when clicked. A big sync unloads them
+  // in batches, so only a few pages are ever loading at once.
+  const opening = Object.keys(desired.t).filter((uid) => chrome.t[uid] === undefined).length;
   for (const [uid, t] of Object.entries(desired.t)) {
     const windowId = chrome.w[t.w];
     const id = chrome.t[uid];
     if (id === undefined) {
       const newId = await api.createTab({ windowId, url: t.u, pinned: t.p });
       registerTab(uid, newId, t.u);
-      created.push(newId);
+      if (opening > LOAD_LIMIT) {
+        created.push(newId);
+        if (created.length === LOAD_LIMIT) await unload(ctx, created.splice(0));
+      }
       continue;
     }
     const cur = full.t[uid];
@@ -74,12 +82,29 @@ export async function applyDesired(ctx: ApplyContext): Promise<TrashItem[]> {
     }
     if (!!cur.p !== !!t.p) await api.updateTab(id, { pinned: !!t.p });
   }
+  await unload(ctx, created);
 
   // 3. Close what the peers closed.
   const trash = await closeRemoved(ctx);
 
-  // 4. Unload new background tabs so a big sync doesn't load everything.
-  for (const id of created) {
+  // 4. Groups and order.
+  const ungroup = Object.entries(desired.t)
+    .filter(([uid, t]) => !t.g && full.t[uid]?.g)
+    .map(([uid]) => chrome.t[uid]);
+  if (ungroup.length) await api.ungroupTabs(ungroup);
+
+  for (const w of Object.keys(desired.w)) await arrangeWindow(ctx, w);
+  await syncGroups(ctx);
+  for (const w of Object.keys(desired.w)) await arrangeWindow(ctx, w);
+
+  return trash;
+}
+
+/** Unload background tabs. Chrome may give a discarded tab a new id. */
+async function unload(ctx: ApplyContext, tabIds: number[]): Promise<void> {
+  const { api, ids, applied } = ctx;
+  const chrome = ctx.local.chrome;
+  for (const id of tabIds) {
     try {
       const newId = await api.discardTab(id);
       if (newId !== id) {
@@ -94,18 +119,6 @@ export async function applyDesired(ctx: ApplyContext): Promise<TrashItem[]> {
       // Active tabs and some pages can't be discarded; they just load.
     }
   }
-
-  // 5. Groups and order.
-  const ungroup = Object.entries(desired.t)
-    .filter(([uid, t]) => !t.g && full.t[uid]?.g)
-    .map(([uid]) => chrome.t[uid]);
-  if (ungroup.length) await api.ungroupTabs(ungroup);
-
-  for (const w of Object.keys(desired.w)) await arrangeWindow(ctx, w);
-  await syncGroups(ctx);
-  for (const w of Object.keys(desired.w)) await arrangeWindow(ctx, w);
-
-  return trash;
 }
 
 function allowUrlChange(ctx: ApplyContext, uid: Uid): boolean {
